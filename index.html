@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four in Formation</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --page: #eef1f6; --ink: #1c1a2b; --quiet: #55536a;
+  --board: #f0b92d; --board-edge: #c48c0c; --well: #d79c14;
+  --black: #211f30; --red: #c9243f; --focus: #2446d8;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: var(--page); color: var(--ink);
+  font: 17px/1.5 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  display: grid; place-items: center; padding: 24px;
+}
+main {
+  display: grid; grid-template-columns: min(560px, max(320px, calc(100vh - 190px))) 300px;
+  gap: 24px 56px; align-items: center;
+}
+h1, h2 { font-family: Futura, "Avenir Next", "Century Gothic", system-ui, sans-serif; margin: 0; }
+h1 { font-size: 34px; line-height: 1.1; font-weight: 700; }
+h2 { font-size: 17px; font-weight: 700; }
+
+.seat { display: flex; align-items: center; gap: 12px; min-height: 40px; font-weight: 600; }
+.tray { display: flex; gap: 6px; margin-left: auto; }
+.tray i { width: 24px; height: 24px; border-radius: 50%; }
+.tray i.used { background: none; box-shadow: inset 0 0 0 2px #c3c8d6; }
+
+#board {
+  position: relative; aspect-ratio: 1; padding: 3%; margin: 8px 0 14px;
+  background: var(--board); border-radius: 28px; box-shadow: 0 9px 0 var(--board-edge);
+}
+#wells { display: grid; grid-template-columns: repeat(6, 1fr); height: 100%; }
+#wells button {
+  appearance: none; border: 0; padding: 0; background: none; border-radius: 50%;
+  position: relative; aspect-ratio: 1; cursor: default; touch-action: manipulation;
+}
+#wells button::before {
+  content: ""; position: absolute; inset: 9%; border-radius: 50%; background: var(--well);
+}
+#wells button.can { cursor: pointer; }
+#wells button.goal::before { background: #fff3c9; box-shadow: inset 0 0 0 4px var(--mine); }
+#wells button.left::before { box-shadow: inset 0 0 0 4px #fff3c9; }
+#wells button.can.empty:hover::before { background: var(--mine); opacity: .6; }
+button:focus-visible, input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+#pieces { position: absolute; inset: 3%; pointer-events: none; }
+#pieces div { position: absolute; width: 16.6667%; height: 16.6667%; transition: transform .28s ease-out; }
+.disc { background: var(--black); }
+.disc.R { background: radial-gradient(circle, var(--red) 0 34%, #f08a99 35% 43%, var(--red) 44%); }
+#pieces .disc { display: block; position: absolute; inset: 9%; border-radius: 50%; }
+#pieces .new .disc { animation: drop .22s ease-out; }
+#pieces .picked .disc { box-shadow: 0 0 0 5px #fff; transform: scale(1.06); }
+#pieces .last .disc { box-shadow: 0 0 0 4px #fff3c9; }
+#pieces .won .disc { box-shadow: 0 0 0 7px #fff; }
+@keyframes drop { from { transform: scale(1.5); opacity: 0; } }
+
+#status { font-size: 21px; line-height: 1.35; font-weight: 600; margin: 14px 0 28px; min-height: 3.9em; }
+section { margin-bottom: 28px; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; border-radius: 10px; background: #dbe0ea; padding: 4px; }
+.choices input { position: absolute; opacity: 0; }
+.choices label { position: relative; cursor: pointer; }
+.choices span { display: block; text-align: center; padding: 8px 0; border-radius: 7px; }
+.choices input:checked + span { background: #fff; font-weight: 700; }
+fieldset { border: 0; padding: 0; margin: 0 0 28px; min-width: 0; }
+legend { padding: 0; }
+.start { display: grid; gap: 8px; margin-top: 8px; }
+.start button, #retry {
+  font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 11px 14px;
+  color: #fff; background: var(--black); cursor: pointer; text-align: left;
+}
+.start button.R { background: var(--red); }
+.start button:hover, #retry:hover { filter: brightness(1.2); }
+#retry { display: block; margin-top: 10px; font-size: 17px; }
+[hidden] { display: none !important; }
+.rules { color: var(--quiet); font-size: 15px; margin: 0; }
+.rules p { margin: 6px 0 0; }
+
+@media (max-width: 980px) {
+  body { padding: 16px; }
+  main { grid-template-columns: minmax(0, 560px); }
+  #status { min-height: 2.7em; margin-bottom: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pieces div { transition: none; }
+  #pieces .new .disc { animation: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <div class="seat"><span>Computer</span><span class="tray" id="theirs"></span></div>
+    <div id="board">
+      <div id="wells" role="group" aria-label="Board, 6 by 6"></div>
+      <div id="pieces" aria-hidden="true"></div>
+    </div>
+    <div class="seat"><span>You</span><span class="tray" id="yours"></span></div>
+  </div>
+  <div>
+    <h1>Four in Formation</h1>
+    <div id="status"><span id="message" role="status"></span><button id="retry" hidden>Try again</button></div>
+    <fieldset>
+      <legend><h2>Difficulty</h2></legend>
+      <div class="choices">
+        <label><input type="radio" name="depth" value="2"><span>Easy</span></label>
+        <label><input type="radio" name="depth" value="3" checked><span>Medium</span></label>
+        <label><input type="radio" name="depth" value="4"><span>Hard</span></label>
+      </div>
+    </fieldset>
+    <section>
+      <h2>New game</h2>
+      <div class="start">
+        <button data-side="B">Play black, go first</button>
+        <button class="R" data-side="R">Play red, go second</button>
+      </div>
+    </section>
+    <section class="rules">
+      <h2>How to play</h2>
+      <p>Take turns dropping five pieces each. After that, slide one piece a turn to any open spot touching it, diagonals included.</p>
+      <p>Win with four in a row in any direction, a 2×2 square, or a diamond around one spot.</p>
+    </section>
+  </div>
+</main>
+<script>
+const EMPTY = "B 0 0 0 0 0 0 0 0 0 0";
+const MIN_THINK_MS = 450;   // so an instant reply is still easy to follow
+const $ = id => document.getElementById(id);
+const wells = [null];
+let me = "B", position = null, picked = null, busy = true, game = 0, discs = {};
+
+for (let square = 1; square <= 36; square++) {
+  const well = document.createElement("button");
+  well.onclick = () => choose(square);
+  well.onkeydown = event => {
+    const column = (square - 1) % 6;
+    const next = { ArrowUp: square - 6, ArrowDown: square + 6,
+                   ArrowLeft: column > 0 ? square - 1 : 0,
+                   ArrowRight: column < 5 ? square + 1 : 0 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    if (wells[next]) wells[next].focus();
+  };
+  wells.push(well);
+  $("wells").append(well);
+}
+
+async function ask(path, body) {
+  const reply = await fetch("/api/" + path, { method: "POST", body: JSON.stringify(body),
+                                              headers: { "Content-Type": "application/json" } });
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error);
+  return data;
+}
+
+// Runs one request. If a new game starts first, the old reply is ignored.
+async function step(path, extra, then) {
+  const id = game;
+  busy = true;
+  $("retry").hidden = true;
+  draw();
+  try {
+    const wait = path === "computer" ? new Promise(done => setTimeout(done, MIN_THINK_MS)) : null;
+    const [data] = await Promise.all([ask(path, { state: position ? position.state : EMPTY, ...extra }), wait]);
+    if (id !== game) return;
+    position = data;
+    if (data.move) movePiece(data.move, data.turn === "B" ? "R" : "B");
+    then();
+  } catch (error) {
+    if (id !== game) return;
+    say("Can't reach the game. Check that play.py is still running.");
+    $("retry").hidden = false;
+    $("retry").onclick = () => step(path, extra, then);
+  }
+}
+
+function nextTurn() {
+  busy = false;
+  picked = null;
+  if (!position.winner && position.turn !== me) {
+    step("computer", { depth: Number(document.querySelector("[name=depth]:checked").value) }, nextTurn);
+  } else {
+    draw();
+  }
+}
+
+function newGame(side) {
+  game++;
+  me = side;
+  position = null;
+  picked = null;
+  discs = {};
+  $("pieces").replaceChildren();
+  step("position", {}, nextTurn);
+}
+
+function choose(square) {
+  if (busy || !position || position.winner) return;
+  const source = position.dropping ? 0 : picked;
+  if (source !== null && position.legal.some(([from, to]) => from === source && to === square)) {
+    step("play", { move: [source, square] }, nextTurn);
+  } else if (!position.dropping) {
+    const movable = position.legal.some(([from]) => from === square);
+    picked = movable && picked !== square ? square : null;
+    draw();
+  }
+}
+
+function place(disc, square) {
+  const row = Math.floor((square - 1) / 6), column = (square - 1) % 6;
+  disc.style.transform = `translate(${column * 100}%, ${row * 100}%)`;
+}
+
+function movePiece([source, target], player) {
+  let disc = discs[source];
+  if (source === 0) {
+    disc = document.createElement("div");
+    disc.className = "new";
+    disc.innerHTML = `<span class="disc ${player}"></span>`;
+    $("pieces").append(disc);
+  } else {
+    disc.classList.remove("new");
+    delete discs[source];
+  }
+  discs[target] = disc;
+  place(disc, target);
+}
+
+function say(text) { if ($("message").textContent !== text) $("message").textContent = text; }
+
+function drawTray(tray, player, pieces) {
+  const waiting = pieces.filter(square => square === 0).length;
+  tray.innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < waiting ? "disc " + player : "used"}"></i>`).join("");
+  tray.setAttribute("role", "img");
+  tray.setAttribute("aria-label", `${waiting} pieces left to drop`);
+}
+
+function draw() {
+  const them = me === "B" ? "R" : "B";
+  const black = position ? position.black : [0, 0, 0, 0, 0], red = position ? position.red : [0, 0, 0, 0, 0];
+  $("board").style.setProperty("--mine", me === "B" ? "var(--black)" : "var(--red)");
+  drawTray($("yours"), me, me === "B" ? black : red);
+  drawTray($("theirs"), them, me === "B" ? red : black);
+
+  const legal = position && !busy ? position.legal : [];
+  const source = position && position.dropping ? 0 : picked;
+  const last = position && position.move;
+  for (let square = 1; square <= 36; square++) {
+    const owner = black.includes(square) ? "black" : red.includes(square) ? "red" : "empty";
+    const target = legal.some(([from, to]) => from === source && to === square);
+    const movable = legal.some(([from]) => from === square);
+    const well = wells[square];
+    well.classList.toggle("empty", owner === "empty");
+    well.classList.toggle("can", target || movable);
+    well.classList.toggle("goal", target && source !== 0);
+    well.classList.toggle("left", Boolean(last && last[0] === square));
+    well.setAttribute("aria-label", `Row ${Math.ceil(square / 6)}, column ${(square - 1) % 6 + 1}, ${owner}` +
+      (square === picked ? ", picked up" : target && source !== 0 ? ", can slide here" : ""));
+    const disc = discs[square];
+    if (disc) {
+      disc.classList.toggle("picked", square === picked);
+      disc.classList.toggle("last", Boolean(last && last[1] === square));
+      disc.classList.toggle("won", position.winning_squares.includes(square));
+    }
+  }
+
+  if (!position) say("Setting up the board.");
+  else if (position.winner) say(position.winner === me ? "You win! Start a new game to play again." : "The computer wins. Start a new game to play again.");
+  else if (position.turn !== me) say("The computer is thinking.");
+  else if (busy) return;
+  else if (position.dropping) say("Your turn. Drop a piece on any open spot.");
+  else if (picked === null) say("Your turn. Pick one of your pieces to slide.");
+  else say("Now pick a highlighted spot to slide to.");
+}
+
+document.querySelectorAll("[data-side]").forEach(button => { button.onclick = () => newGame(button.dataset.side); });
+newGame("B");
+</script>
+</body>
+</html>
