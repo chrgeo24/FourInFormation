@@ -5,7 +5,10 @@ This is a two player strategy game where you play against an AI that I wrote for
 ## How to Run
 
 All you need is Python 3.
-To run: python3 play.py
+
+```
+python3 play.py
+```
 
 The board will open in your browser. You can pick the difficulty and whether you want to go first or second. Press Ctrl+C in the terminal to stop it.
 
